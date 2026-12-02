@@ -3,6 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#11161c" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Waterhoogte">
 <title>Waterhoogte NAP</title>
 <style>
   :root { --bg:#fff; --fg:#1d2733; --muted:#6b7682; --line:#e2e7ed; --grid:#f0f3f6; --chip:#f2f4f7;
@@ -205,6 +211,8 @@
   let rt; const redraw = () => { clearTimeout(rt); rt = setTimeout(render, 50); };
   if ('ResizeObserver' in window) new ResizeObserver(redraw).observe($('chart')); else addEventListener('resize', redraw);
 })();
+// Installeerbaar als app (Android/iOS) en laatste gegevens offline beschikbaar
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 </script>
 </body>
 </html>

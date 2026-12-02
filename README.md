@@ -10,6 +10,8 @@ meting, verwachting van Rijkswaterstaat en astronomisch getij, met een tijdschui
 | `index.html` | Eenvoudige weergave (hoofdpagina): grote waarde, één lijn, tijdschuif, alle locaties. Haalt data op via `api/data`. |
 | `chart.html` | Grafiekweergave zoals de RWsOS-viewer, bereikbaar op `/chart`. Instellingen via de link: `/chart?loc=terschelling-west&theme=light` (standaard 1 dag terug, 2 vooruit). |
 | `api/data.js` | Vercel serverless functie. Haalt de data live op bij de openbare [Rijkswaterstaat Waterwebservices](https://rijkswaterstaatdata.nl/waterdata/) en geeft één compact JSON-bestand terug. Vercel bewaart het antwoord 10 minuten in de cache. |
+| `manifest.webmanifest`, `icons/` | Maakt de site installeerbaar als app (Android: "App installeren", iOS: "Zet op beginscherm"). |
+| `sw.js` | Service worker: nodig voor installatie en toont offline de laatst opgehaalde gegevens. |
 | `vercel.json` | `cleanUrls` (zodat `/chart` werkt) en maximaal 60 seconden voor de functie. |
 
 De Waterwebservices staan geen directe aanvragen vanuit de browser toe (geen CORS), daarom loopt het via de functie.
@@ -28,6 +30,12 @@ catalogus van de Waterwebservices en voeg een regel `['Naam', 'code']` toe.
 Bijzonderheden:
 - **Holwerd**: meting van `holwerd.vaargeul`, getij van `holwerd.veersteiger`. Geen RWS-verwachting.
 - **Eemshaven**: Rijkswaterstaat levert hier nu geen meting of verwachting via de openbare dienst; alleen het getij.
+
+## App-icoon aanpassen
+
+De iconen in `icons/` zijn gegenereerd (blauwe achtergrond, witte getijdengolf). Vervang ze door eigen PNG's
+met dezelfde namen en afmetingen (192, 512, maskable 512, apple-touch 180, favicon 32). Verhoog daarna
+`CACHE` in `sw.js` (bijv. `waterhoogte-v2`) zodat telefoons de nieuwe versie ophalen.
 
 ## Lokaal testen
 
