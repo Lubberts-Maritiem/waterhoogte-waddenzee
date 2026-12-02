@@ -3,8 +3,8 @@
 // Pagina's en data: eerst het netwerk, anders de bewaarde versie.
 // Iconen en manifest: eerst de bewaarde versie.
 
-const CACHE = 'waterhoogte-v1';
-const PRECACHE = ['/', '/chart', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/favicon-32.png'];
+const CACHE = 'waterhoogte-v2';
+const PRECACHE = ['/', '/chart', '/install.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/favicon-32.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
@@ -47,8 +47,8 @@ self.addEventListener('fetch', e => {
     // /chart?loc=... en / bewaren zonder query, zodat elke locatie offline opent
     const key = url.pathname.replace(/\.html$/, '') === '/chart' ? '/chart' : '/';
     e.respondWith(networkFirst(req, key));
-  } else if (url.pathname === '/api/data') {
-    e.respondWith(networkFirst(req, '/api/data'));
+  } else if (url.pathname === '/api/data' || url.pathname === '/install.js') {
+    e.respondWith(networkFirst(req, url.pathname));
   } else if (url.pathname.startsWith('/icons/') || url.pathname === '/manifest.webmanifest') {
     e.respondWith(cacheFirst(req));
   }
