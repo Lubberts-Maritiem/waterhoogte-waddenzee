@@ -105,8 +105,8 @@
   const q = new URLSearchParams(location.search);
   // Instellingen: verversingsinterval, dagen terug, dagen vooruit (zoals bij RWsOS).
   // Volgorde: link (?pd=-1;2&ri=10) > laatst gekozen op dit toestel > standaard.
-  // Grenzen volgen de data die api/data ophaalt (2 dagen terug, 7 vooruit).
-  const OPTS = { ri: [5, 10, 15, 30, 60], back: [0, 1, 2], ahead: [1, 2, 3, 4, 5, 6, 7] };
+  // Grenzen volgen de data die api/data ophaalt (2 dagen terug, 10 vooruit).
+  const OPTS = { ri: [5, 10, 15, 30, 60], back: [0, 1, 2], ahead: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] };
   let saved = {}; try { saved = JSON.parse(localStorage.getItem('wad-chart-settings') || '{}'); } catch (_) {}
   const pick = (k, v, def) => OPTS[k].includes(v) ? v : def;
   const pdUrl = (q.get('pd') || '').split(';').map(Number);

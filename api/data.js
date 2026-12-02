@@ -1,29 +1,35 @@
-// Vercel serverless functie: haalt waterhoogte (meting, verwachting, astronomisch)
-// live op bij de openbare Rijkswaterstaat Waterwebservices (DD-API 2.0) en geeft
+// Vercel serverless functie: haalt waterhoogte live op bij Rijkswaterstaat en geeft
 // één compact JSON-bestand terug. Vercel's CDN bewaart het antwoord 10 minuten.
+//
+// Bronnen:
+// - meting en astronomisch getij: openbare Waterwebservices (DD-API 2.0)
+// - verwachting: "rws eindverwachting" uit RWsOS (dezelfde reeks als de RWsOS-viewer,
+//   ruim 9 dagen vooruit). Lukt dat niet, dan de 48-uurs verwachting van de Waterwebservices.
 
 const URL = 'https://ddapi20-waterwebservices.rijkswaterstaat.nl/ONLINEWAARNEMINGENSERVICES/OphalenWaarnemingen';
-const DAYS_BACK = 2, DAYS_AHEAD = 7, STEP = 10;
+const DAYS_BACK = 2, DAYS_AHEAD = 10, STEP = 10;
 const PTS = ['meting', 'verwachting', 'astronomisch'];
 
-// [weergavenaam, Waterwebservices-code of { procestype: code }]
+const RWSOS = 'https://rwsos.rws.nl/wb-api/dd/2.0/timeseries';
+
+// [weergavenaam, Waterwebservices-code of { procestype: code }, RWsOS-locatiecode]
 const LOCATIONS = [
-  ['West-Terschelling', 'terschelling.west'],
-  ['Vlieland', 'vlieland.haven'],
-  ['Harlingen', 'harlingen.waddenzee'],
-  ['Nes Ameland', 'ameland.nes'],
-  ['Kornwerderzand', 'kornwerderzand.waddenzee.buitenhaven'],
-  ['Oudeschild', 'texel.oudeschild'],
-  ['Den Oever', 'denoever.waddenzee.voorhaven'],
-  ['Den Helder', 'denhelder.marsdiep'],
-  ['Holwerd', { meting: 'holwerd.vaargeul', verwachting: 'holwerd.veersteiger', astronomisch: 'holwerd.veersteiger' }],
-  ['Wierumergronden', 'wierumergronden'],
-  ['Lauwersoog', 'lauwersoog.waddenzee'],
-  ['Schiermonnikoog', 'schiermonnikoog.waddenzee'],
-  ['Eemshaven', 'eemshaven.haven'],
-  ['Delfzijl', 'delfzijl'],
-  ['Nieuwe Statenzijl', 'nieuwestatenzijl.dollard'],
-  ['Scheveningen', 'scheveningen'],
+  ['West-Terschelling', 'terschelling.west', 'WTER'],
+  ['Vlieland', 'vlieland.haven', 'VLIE'],
+  ['Harlingen', 'harlingen.waddenzee', 'HARL'],
+  ['Nes Ameland', 'ameland.nes', 'NES'],
+  ['Kornwerderzand', 'kornwerderzand.waddenzee.buitenhaven', 'KOBU'],
+  ['Oudeschild', 'texel.oudeschild', 'OUDE'],
+  ['Den Oever', 'denoever.waddenzee.voorhaven', 'OEBU'],
+  ['Den Helder', 'denhelder.marsdiep', 'DENH'],
+  ['Holwerd', { meting: 'holwerd.vaargeul', verwachting: 'holwerd.veersteiger', astronomisch: 'holwerd.veersteiger' }, 'HOLW'],
+  ['Wierumergronden', 'wierumergronden', 'WIER'],
+  ['Lauwersoog', 'lauwersoog.waddenzee', 'LAUW'],
+  ['Schiermonnikoog', 'schiermonnikoog.waddenzee', 'SCHI'],
+  ['Eemshaven', 'eemshaven.haven', 'EMSH'],
+  ['Delfzijl', 'delfzijl', 'DLFZ'],
+  ['Nieuwe Statenzijl', 'nieuwestatenzijl.dollard', 'NWST'],
+  ['Scheveningen', 'scheveningen', 'SCHE'],
 ];
 
 const codeFor = (c, pt) => (typeof c === 'string' ? c : c[pt]);
@@ -67,6 +73,32 @@ async function fetchSeries(code, pt, start, end, T0, N) {
   return first < 0 ? null : { i0: first, v: vals.slice(first) };
 }
 
+// "rws eindverwachting" (bron h_6) uit RWsOS, op hetzelfde 10-minutenrooster.
+async function fetchRwsos(loc, start, end, T0, N) {
+  const z = d => d.toISOString().replace(/\.\d+Z$/, 'Z');
+  const url = `${RWSOS}?observationTypeId=WT&sourceName=h_6&locationCode=${loc}&startTime=${z(start)}&endTime=${z(end)}`;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
+      // Bij storing gaf RWsOS eerder een HTML-pagina terug in plaats van JSON
+      if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) throw new Error('HTTP ' + r.status);
+      const d = await r.json();
+      const vals = new Array(N).fill(null);
+      for (const e of d.results?.[0]?.events || []) {
+        if (e.value == null || Math.abs(e.value) > 5000) continue;
+        const i = Math.round((Math.floor(Date.parse(e.timeStamp) / 60000) - T0) / STEP);
+        if (i >= 0 && i < N) vals[i] = Math.round(e.value);
+      }
+      while (vals.length && vals[vals.length - 1] === null) vals.pop();
+      const first = vals.findIndex(v => v !== null);
+      return first < 0 ? null : { i0: first, v: vals.slice(first), src: 'rwsos' };
+    } catch (e) {
+      if (attempt === 1) console.error('RWsOS', loc, e.message);
+    }
+  }
+  return null;
+}
+
 // Voert taken uit met een maximum aantal tegelijk, om de RWS-server te sparen.
 async function pool(tasks, size) {
   const out = new Array(tasks.length);
@@ -86,7 +118,14 @@ export async function buildData() {
   const N = Math.floor((end - start) / 60000 / STEP) + 1;
 
   const tasks = [];
-  for (const [, code] of LOCATIONS) for (const pt of PTS) tasks.push(() => fetchSeries(codeFor(code, pt), pt, start, end, T0, N));
+  for (const [, code, rwsos] of LOCATIONS) for (const pt of PTS) {
+    if (pt === 'verwachting') {
+      tasks.push(async () => (rwsos && await fetchRwsos(rwsos, start, end, T0, N))
+        || await fetchSeries(codeFor(code, pt), pt, start, end, T0, N).then(s => s && { ...s, src: 'wws' }));
+    } else {
+      tasks.push(() => fetchSeries(codeFor(code, pt), pt, start, end, T0, N));
+    }
+  }
   const res = await pool(tasks, 12);
 
   const locations = LOCATIONS.map(([name, code], k) => {
