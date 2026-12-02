@@ -20,7 +20,14 @@ De pagina ververst zichzelf elke 10 minuten zolang hij openstaat.
 ## Links per locatie
 
 - Eenvoudige weergave: `/#delfzijl` (code met punten vervangen door streepjes)
-- Grafiekweergave: `/chart?loc=delfzijl` (optioneel `pd=-1;2` = dagen terug;vooruit, standaard `-1;2`; `theme` = `light` of `dark`)
+- Grafiekweergave: `/chart?loc=delfzijl` met optioneel:
+  - `pd=-1;2`: dagen terug;vooruit (terug 0 t/m 2, vooruit 1 t/m 7; standaard `-1;2`)
+  - `ri=10`: verversingsinterval in minuten (5, 10, 15, 30 of 60; standaard 10)
+  - `theme=light` of `dark`
+
+  Deze drie zijn ook onderaan de grafiekpagina met plus/min-knoppen in te stellen. De keuze wordt op het
+  toestel onthouden en in de link gezet, zodat je hem kunt delen. Meer dan 2 dagen terug of 7 vooruit kan pas als
+  `DAYS_BACK`/`DAYS_AHEAD` in `api/data.js` omhoog gaan.
 
 ## Locaties
 

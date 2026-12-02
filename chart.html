@@ -59,6 +59,15 @@
   .ib svg { width: 22px; height: 22px; fill: currentColor; }
   .ib.on { color: var(--fg); }
   .msg { margin: auto; color: var(--muted); }
+  .settings { display: flex; gap: 6px; margin: 10px 0 0 -30px; }
+  .stp { flex: 1; text-align: center; min-width: 0; }
+  .stp .lb { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stp .ctl { display: flex; align-items: center; justify-content: center; gap: 2px; margin-top: 2px; }
+  .stp button { all: unset; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+    border: 1px solid var(--line); color: var(--pri); font-size: 20px; line-height: 1; touch-action: manipulation; }
+  .stp button:active { background: var(--chip); }
+  .stp button:disabled { opacity: .3; cursor: default; }
+  .stp output { min-width: 30px; font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; }
   .disc { font-size: 11px; color: var(--muted); margin: 4px 0 0 -30px; line-height: 1.4; }
 </style>
 </head>
@@ -82,6 +91,11 @@
       <button class="ib" id="play" title="Afspelen"><svg viewBox="0 0 24 24" id="playIcon"><path d="M8 5v14l11-7z"/></svg></button>
       <button class="ib" id="next" title="Uur vooruit"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6z"/></svg></button>
     </div>
+    <div class="settings" id="settings">
+      <div class="stp" data-k="ri"><span class="lb">Verversen (min)</span><div class="ctl"><button class="m" aria-label="Minder">−</button><output></output><button class="p" aria-label="Meer">+</button></div></div>
+      <div class="stp" data-k="back"><span class="lb">Dagen terug</span><div class="ctl"><button class="m" aria-label="Minder">−</button><output></output><button class="p" aria-label="Meer">+</button></div></div>
+      <div class="stp" data-k="ahead"><span class="lb">Dagen vooruit</span><div class="ctl"><button class="m" aria-label="Minder">−</button><output></output><button class="p" aria-label="Meer">+</button></div></div>
+    </div>
     <p class="disc">Geen dienst van Rijkswaterstaat. Ruwe, ongecontroleerde gegevens, niet bedoeld voor navigatie. Gebruik op eigen risico. Geen cookies.</p>
   </div>
 </div>
@@ -89,7 +103,18 @@
 (() => {
   const TZ = 'Europe/Amsterdam', STEP = 10;
   const q = new URLSearchParams(location.search);
-  const [pdBack, pdAhead] = (q.get('pd') || '-1;2').split(';').map(Number);
+  // Instellingen: verversingsinterval, dagen terug, dagen vooruit (zoals bij RWsOS).
+  // Volgorde: link (?pd=-1;2&ri=10) > laatst gekozen op dit toestel > standaard.
+  // Grenzen volgen de data die api/data ophaalt (2 dagen terug, 7 vooruit).
+  const OPTS = { ri: [5, 10, 15, 30, 60], back: [0, 1, 2], ahead: [1, 2, 3, 4, 5, 6, 7] };
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem('wad-chart-settings') || '{}'); } catch (_) {}
+  const pick = (k, v, def) => OPTS[k].includes(v) ? v : def;
+  const pdUrl = (q.get('pd') || '').split(';').map(Number);
+  const SET = {
+    ri: pick('ri', +q.get('ri') || saved.ri, 10),
+    back: pick('back', q.get('pd') ? -pdUrl[0] : saved.back, 1),
+    ahead: pick('ahead', q.get('pd') ? pdUrl[1] : saved.ahead, 2),
+  };
   if (q.get('theme') === 'dark' || (!q.get('theme') && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
   const $ = id => document.getElementById(id);
   const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -149,7 +174,7 @@
       s += `<circle cx="${x(cur)}" cy="${y(v)}" r="3.5" fill="${css(sr.c)}"/>`;
       rows.push(`<div><span><i style="background:${css(sr.c)}"></i>${sr.l}</span><b>${Math.round(v)} cm</b></div>`); });
     el.innerHTML = s + '</svg>' + (rows.length ? `<div class="tip" id="tip">${rows.join('')}</div>` : '');
-    const tip = $('tip'); if (tip) { const tw = tip.offsetWidth, px = x(cur); tip.style.left = (px + 10 + tw > W ? px - 10 - tw : px + 10) + 'px'; }
+    const tip = $('tip'); if (tip) { const tw = tip.offsetWidth, px = x(cur); tip.style.left = Math.max(0, Math.min(W - tw, px + 10 + tw > W ? px - 10 - tw : px + 10)) + 'px'; }
     el._g = { L, iw };
   }
 
@@ -190,9 +215,46 @@
   $('follow').onclick = () => { stopPlay(); follow = true; setCur(nowMin, false); };
   $('loc').onchange = e => useLoc(+e.target.value);
 
+  function setRange() {
+    t0 = Math.floor((nowMin - SET.back * 1440) / STEP) * STEP; t1 = Math.ceil((nowMin + SET.ahead * 1440) / STEP) * STEP;
+    if (cur != null) cur = Math.min(t1, Math.max(t0, cur));
+  }
+
+  function renderSettings() {
+    document.querySelectorAll('.stp').forEach(el => {
+      const k = el.dataset.k, i = OPTS[k].indexOf(SET[k]);
+      el.querySelector('output').textContent = SET[k];
+      el.querySelector('.m').disabled = i <= 0;
+      el.querySelector('.p').disabled = i >= OPTS[k].length - 1;
+    });
+  }
+  function changeSetting(k, dir) {
+    const o = OPTS[k], i = o.indexOf(SET[k]) + dir;
+    if (i < 0 || i >= o.length) return;
+    SET[k] = o[i];
+    try { localStorage.setItem('wad-chart-settings', JSON.stringify(SET)); } catch (_) {}
+    q.set('pd', -SET.back + ';' + SET.ahead); q.set('ri', SET.ri);
+    history.replaceState(null, '', '?' + q.toString().replace(/%3B/g, ';'));
+    renderSettings();
+    if (k === 'ri') return scheduleRefresh();
+    if (follow) cur = Math.round(nowMin / STEP) * STEP;
+    setRange(); drawTicks(); render();
+  }
+  document.querySelectorAll('.stp').forEach(el => {
+    el.querySelector('.m').onclick = () => changeSetting(el.dataset.k, -1);
+    el.querySelector('.p').onclick = () => changeSetting(el.dataset.k, +1);
+  });
+  renderSettings();
+
+  let refreshT;
+  function scheduleRefresh() {
+    clearInterval(refreshT);
+    refreshT = setInterval(() => load().then(start).catch(() => {}), SET.ri * 60000);
+  }
+
   function start(d) {
     D = d; nowMin = Math.floor(Date.now() / 60000);
-    t0 = Math.floor((nowMin + pdBack * 1440) / STEP) * STEP; t1 = Math.ceil((nowMin + pdAhead * 1440) / STEP) * STEP;
+    setRange();
     if (follow || cur == null) cur = Math.round(nowMin / STEP) * STEP;
     $('loc').innerHTML = D.locations.map((l, i) => `<option value="${i}">${l.name}</option>`).join('');
     $('legend').innerHTML = SER.map(s => `<button aria-pressed="${vis[s.k]}" data-k="${s.k}"><i class="${s.dash ? 'dash' : ''}" style="--c:var(${s.c})"></i>${s.l}</button>`).join('');
@@ -205,7 +267,7 @@
 
   const get = u => fetch(u, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(); });
   const load = () => get('api/data').catch(() => get('data.json'));
-  load().then(d => { start(d); setInterval(() => load().then(start).catch(() => {}), 10 * 60000);
+  load().then(d => { start(d); scheduleRefresh();
     setInterval(() => { nowMin = Math.floor(Date.now() / 60000); if (follow) cur = Math.round(nowMin / STEP) * STEP; render(); }, 60000); })
     .catch(() => { $('msg').textContent = 'Kon de gegevens niet laden.'; });
   // Opnieuw tekenen zodra de grafiek van formaat verandert (bijv. scherm draaien).
