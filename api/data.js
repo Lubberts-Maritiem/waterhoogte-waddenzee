@@ -128,10 +128,11 @@ export async function buildData() {
   }
   const res = await pool(tasks, 12);
 
-  const locations = LOCATIONS.map(([name, code], k) => {
+  const locations = LOCATIONS.map(([name, code, rwsos], k) => {
     const series = {};
     PTS.forEach((pt, n) => { if (res[k * 3 + n]) series[pt] = res[k * 3 + n]; });
-    return { name, code: codeFor(code, 'astronomisch'), series };
+    // rwsos: code van de RWsOS-verwachting, zodat controles dezelfde bron kunnen gebruiken
+    return { name, code: codeFor(code, 'astronomisch'), rwsos, series };
   });
   return { generated: now.toISOString().replace(/\.\d+Z$/, 'Z'), t0: T0, step: STEP,
     source: 'Rijkswaterstaat Waterwebservices', locations };
