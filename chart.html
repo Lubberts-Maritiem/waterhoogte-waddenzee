@@ -140,6 +140,7 @@
 
   function useLoc(i) {
     LOC = D.locations[i]; $('loc').value = i;
+    try { localStorage.setItem('wad-loc', LOC.code); } catch (_) {} // gedeeld met de hoofdpagina
     S = { meting: decode(LOC.series.meting), verwachting: decode(LOC.series.verwachting), astronomisch: decode(LOC.series.astronomisch) };
     S.opzet_v = diff(S.verwachting, S.astronomisch); S.opzet_m = diff(S.meting, S.astronomisch);
     q.set('loc', slug(LOC.code)); history.replaceState(null, '', '?' + q.toString().replace(/%3B/g, ';'));
@@ -260,9 +261,15 @@
     $('legend').innerHTML = SER.map(s => `<button aria-pressed="${vis[s.k]}" data-k="${s.k}"><i class="${s.dash ? 'dash' : ''}" style="--c:var(${s.c})"></i>${s.l}</button>`).join('');
     $('legend').querySelectorAll('button').forEach(b => b.onclick = () => { vis[b.dataset.k] = !vis[b.dataset.k]; b.setAttribute('aria-pressed', vis[b.dataset.k]); drawChart(); });
     drawTicks();
-    const want = q.get('loc');
-    const i = D.locations.findIndex(l => slug(l.code) === want || l.code === want || l.name.toLowerCase() === (want || '').toLowerCase());
-    useLoc(i >= 0 ? i : (LOC ? D.locations.findIndex(l => l.code === LOC.code) : 0));
+    // Bij verversen: op dezelfde plek blijven.
+    if (LOC) return useLoc(Math.max(0, D.locations.findIndex(l => l.code === LOC.code)));
+    // Startlocatie: als app altijd de laatst bekeken plek; in de browser wint ?loc= uit de link,
+    // anders de laatst bekeken plek (gedeeld met de hoofdpagina).
+    const want = (q.get('loc') || '').toLowerCase();
+    const fromLink = want ? D.locations.findIndex(l => slug(l.code) === want || l.code === want || l.name.toLowerCase() === want) : -1;
+    let last = -1; try { last = D.locations.findIndex(l => l.code === localStorage.getItem('wad-loc')); } catch (_) {}
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    useLoc(Math.max(0, standalone ? (last >= 0 ? last : fromLink) : (fromLink >= 0 ? fromLink : last)));
   }
 
   const get = u => fetch(u, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(); });

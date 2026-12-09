@@ -305,9 +305,14 @@
       `. Bron: <a href="https://waterinfo.rws.nl" target="_blank" rel="noopener">Rijkswaterstaat</a>.`;
 
     if (keep) { select(Math.min(sel, LOCS.length - 1), true); return; }
-    let start = LOCS.findIndex(l => slug(l.code) === location.hash.slice(1));
-    if (start < 0) { try { start = LOCS.findIndex(l => l.code === localStorage.getItem('wad-loc')); } catch (_) {} }
-    select(Math.max(0, start), start >= 0 && slug(LOCS[start].code) === location.hash.slice(1));
+    // Startlocatie: als app (beginscherm) altijd de laatst bekeken plek, want een snelkoppeling
+    // kan een oude plek in de link hebben. In de browser wint een plek in de link (gedeelde link),
+    // anders de laatst bekeken plek. Beide pagina's delen 'wad-loc'.
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    let last = -1; try { last = LOCS.findIndex(l => l.code === localStorage.getItem('wad-loc')); } catch (_) {}
+    const fromLink = LOCS.findIndex(l => slug(l.code) === location.hash.slice(1));
+    const start = standalone ? (last >= 0 ? last : fromLink) : (fromLink >= 0 ? fromLink : last);
+    select(Math.max(0, start));
   }
 
   $('loc').addEventListener('change', e => select(+e.target.value));
