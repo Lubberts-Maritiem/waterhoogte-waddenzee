@@ -12,6 +12,7 @@ meting, verwachting van Rijkswaterstaat en astronomisch getij, met een tijdschui
 | `api/data.js` | Vercel serverless functie. Haalt meting en getij live op bij de openbare [Rijkswaterstaat Waterwebservices](https://rijkswaterstaatdata.nl/waterdata/), en de verwachting ("rws eindverwachting", ruim 9 dagen vooruit) uit RWsOS, dezelfde reeks als de RWsOS-viewer. Ligt RWsOS plat, dan de 48-uurs verwachting van de Waterwebservices. Vercel bewaart het antwoord 10 minuten in de cache. |
 | `manifest.webmanifest`, `icons/` | Maakt de site installeerbaar als app (Android: "App installeren", iOS: "Zet op beginscherm"). |
 | `sw.js` | Service worker: nodig voor installatie en toont offline de laatst opgehaalde gegevens. |
+| `xmas.js` | Tijdelijk kerstthema op de hoofdpagina (slinger, groet, sneeuw). Staat vanzelf aan van 1 december t/m 6 januari. Test met `?xmas=1`, uit met `?xmas=0`. Weghalen: bestand en de script-regel in `index.html` verwijderen. |
 | `vercel.json` | `cleanUrls` (zodat `/chart` werkt) en maximaal 60 seconden voor de functie. |
 
 De Waterwebservices staan geen directe aanvragen vanuit de browser toe (geen CORS), daarom loopt het via de functie.
